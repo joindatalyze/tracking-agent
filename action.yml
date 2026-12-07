@@ -97,6 +97,17 @@ runs:
         path: ~/.cache/datalyze/duckdb-1.5.6-r.2
         key: datalyze-duckdb-1.5.6-r.2-${{ runner.os }}-${{ runner.arch }}
 
+    # An audit's analytics data, pulled here, before Claude: the only step that uses the analytics keys.
+    # Claude's steps never get them in their environment (prepare doesn't pass them on, and they're blanked
+    # below); personal values are withheld before the data is stored (src/snapshot/pull/mask.ts, and inside
+    # PostHog). The runner itself still holds the job's secrets in memory (src/action/pull.ts says more).
+    # Never fails the job.
+    - name: Analytics data
+      if: steps.prepare.outputs.run == 'true' && steps.prepare.outputs.job == 'audit' && steps.prepare.outputs.mode == 'agent'
+      continue-on-error: true
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/bin/datalyze.js" action pull
+
     # Its failure doesn't end the job: check gives Claude a second pass, and finish publishes what there is.
     # A publish run (mode `publish`: an audit an earlier run finished but couldn't push) has no Claude steps.
     - name: Claude
@@ -106,6 +117,14 @@ runs:
       uses: anthropics/claude-code-action@v1
       env:
         DATALYZE_KEY: ${{ inputs.datalyze_key }}
+        # Never the analytics keys (the Analytics data step pulled what an audit needs).
+        MIXPANEL_SA_USERNAME: ''
+        MIXPANEL_SA_USER: ''
+        MIXPANEL_SA_SECRET: ''
+        POSTHOG_API_KEY: ''
+        POSTHOG_PERSONAL_API_KEY: ''
+        AMPLITUDE_API_KEY: ''
+        AMPLITUDE_SECRET_KEY: ''
       with:
         anthropic_api_key: ${{ inputs.anthropic_api_key }}
         github_token: ${{ steps.prepare.outputs.token }}
@@ -133,6 +152,14 @@ runs:
       uses: anthropics/claude-code-action@v1
       env:
         DATALYZE_KEY: ${{ inputs.datalyze_key }}
+        # Never the analytics keys (the Analytics data step pulled what an audit needs).
+        MIXPANEL_SA_USERNAME: ''
+        MIXPANEL_SA_USER: ''
+        MIXPANEL_SA_SECRET: ''
+        POSTHOG_API_KEY: ''
+        POSTHOG_PERSONAL_API_KEY: ''
+        AMPLITUDE_API_KEY: ''
+        AMPLITUDE_SECRET_KEY: ''
       with:
         anthropic_api_key: ${{ inputs.anthropic_api_key }}
         github_token: ${{ steps.prepare.outputs.token }}
@@ -150,6 +177,14 @@ runs:
       uses: anthropics/claude-code-action@v1
       env:
         DATALYZE_KEY: ${{ inputs.datalyze_key }}
+        # Never the analytics keys (the Analytics data step pulled what an audit needs).
+        MIXPANEL_SA_USERNAME: ''
+        MIXPANEL_SA_USER: ''
+        MIXPANEL_SA_SECRET: ''
+        POSTHOG_API_KEY: ''
+        POSTHOG_PERSONAL_API_KEY: ''
+        AMPLITUDE_API_KEY: ''
+        AMPLITUDE_SECRET_KEY: ''
       with:
         anthropic_api_key: ${{ inputs.anthropic_api_key }}
         github_token: ${{ inputs.github_token }}
