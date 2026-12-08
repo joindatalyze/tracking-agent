@@ -90,7 +90,7 @@ runs:
     # The audit's data pull installs DuckDB (a native binary the bundle can't carry) on first use;
     # this keeps it between runs. The version must match src/snapshot/pull/duckdb-runtime (a test checks).
     - name: DuckDB for the audit
-      if: steps.prepare.outputs.run == 'true' && steps.prepare.outputs.job == 'audit' && steps.prepare.outputs.mode == 'agent'
+      if: steps.prepare.outputs.run == 'true' && steps.prepare.outputs.job == 'audit' && (steps.prepare.outputs.mode == 'agent' || steps.prepare.outputs.mode == 'check')
       continue-on-error: true
       uses: actions/cache@v4
       with:
@@ -101,18 +101,20 @@ runs:
     # Claude's steps never get them in their environment (prepare doesn't pass them on, and they're blanked
     # below); personal values are withheld before the data is stored (src/snapshot/pull/mask.ts, and inside
     # PostHog). The runner itself still holds the job's secrets in memory (src/action/pull.ts says more).
-    # Never fails the job.
+    # Never fails the job. An alert check (mode `check`, ALERT-FIX.md) pulls only its issue's events, 60 days.
     - name: Analytics data
-      if: steps.prepare.outputs.run == 'true' && steps.prepare.outputs.job == 'audit' && steps.prepare.outputs.mode == 'agent'
+      id: pull
+      if: steps.prepare.outputs.run == 'true' && steps.prepare.outputs.job == 'audit' && (steps.prepare.outputs.mode == 'agent' || steps.prepare.outputs.mode == 'check')
       continue-on-error: true
       shell: bash
       run: node "$GITHUB_ACTION_PATH/bin/datalyze.js" action pull
 
     # Its failure doesn't end the job: check gives Claude a second pass, and finish publishes what there is.
     # A publish run (mode `publish`: an audit an earlier run finished but couldn't push) has no Claude steps.
+    # An alert check (mode `check`) has one pass and no second; its key refused, none (finish says so).
     - name: Claude
       id: claude
-      if: steps.prepare.outputs.run == 'true' && steps.prepare.outputs.mode == 'agent'
+      if: steps.prepare.outputs.run == 'true' && (steps.prepare.outputs.mode == 'agent' || (steps.prepare.outputs.mode == 'check' && steps.pull.outputs.key_refused != 'true'))
       continue-on-error: true
       uses: anthropics/claude-code-action@v1
       env:
@@ -200,7 +202,7 @@ runs:
       env:
         GITHUB_TOKEN: ${{ inputs.github_token }}
         DATALYZE_KEY: ${{ inputs.datalyze_key }}
-        CLAUDE_OUTCOME: ${{ steps.prepare.outputs.mode == 'agent' && (steps.check.outputs.retry == 'true' && steps.claude2.outcome || steps.claude.outcome) || '' }}
+        CLAUDE_OUTCOME: ${{ (steps.prepare.outputs.mode == 'agent' || steps.prepare.outputs.mode == 'check') && (steps.check.outputs.retry == 'true' && steps.claude2.outcome || steps.claude.outcome) || '' }}
         CLAUDE_EXECUTION_FILE: ${{ steps.check.outputs.retry == 'true' && steps.claude2.outputs.execution_file || steps.claude.outputs.execution_file }}
       run: node "$GITHUB_ACTION_PATH/bin/datalyze.js" action finish
 
