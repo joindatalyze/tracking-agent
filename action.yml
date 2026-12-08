@@ -132,7 +132,7 @@ runs:
         plugin_marketplaces: https://github.com/joindatalyze/claude-plugins.git
         plugins: datalyze@datalyze
         allowed_bots: ${{ steps.prepare.outputs.bot }},github-actions[bot]
-        claude_args: --permission-mode acceptEdits --allowedTools "Read,Grep,Glob,Edit,Write,Task,Bash,mcp__plugin_datalyze_datalyze"
+        claude_args: --permission-mode acceptEdits ${{ steps.prepare.outputs.model_args }} --allowedTools "Read,Grep,Glob,Edit,Write,Task,Bash,mcp__plugin_datalyze_datalyze"
 
     # Unfinished work (Claude stopped, a check fails, items left): one more pass, told exactly what's left.
     - name: Check the work
@@ -167,7 +167,7 @@ runs:
         plugin_marketplaces: https://github.com/joindatalyze/claude-plugins.git
         plugins: datalyze@datalyze
         allowed_bots: ${{ steps.prepare.outputs.bot }},github-actions[bot]
-        claude_args: --permission-mode acceptEdits --allowedTools "Read,Grep,Glob,Edit,Write,Task,Bash,mcp__plugin_datalyze_datalyze"
+        claude_args: --permission-mode acceptEdits ${{ steps.prepare.outputs.model_args }} --allowedTools "Read,Grep,Glob,Edit,Write,Task,Bash,mcp__plugin_datalyze_datalyze"
 
     # A free-form request pushes through claude-code-action itself, so it gets the workflow's own
     # token, never the App's: finish then gives the new head datalyze/rules and a review.
