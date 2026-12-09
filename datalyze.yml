@@ -7,9 +7,9 @@
 # `@datalyze apply`, and it builds and verifies the change on the branch. `@datalyze <anything>` on an
 # issue or pull request asks it something else. Runs started from Datalyze: an audit, and fixes for the
 # audit findings you pick (one pull request per product area), and a check of newly saved keys (no
-# model runs: one read-only request to Anthropic and one to the analytics tool). Merging the setup pull
-# request starts the first audit; each merge after that updates the Google Sheet (so can Update the Sheet
-# on the Verification screen).
+# model runs: one read-only request to Anthropic and one to the analytics tool). The first audit is started
+# from Datalyze once the setup pull request is merged. Each merge to the default branch updates the Google
+# Sheet (so can Update the Sheet on the Verification screen).
 #
 # Secrets: ANTHROPIC_API_KEY (Claude runs on this runner with your key), DATALYZE_KEY (your workspace's
 # key: the only thing sent to Datalyze), and the read-only analytics keys setup saved. No App secret:
@@ -82,9 +82,10 @@ jobs:
     # One run at a time per pull request (review, implement and `@datalyze apply`, which all push to the
     # branch); a newer push waits rather than cancelling one mid-commit. Any other comment queues on its
     # own, so it can never cancel the review waiting for the newest code. Fix runs per area, audits and
-    # Sheet syncs each queue on their own.
+    # Sheet syncs each queue on their own: a dispatch's findings are named with its job, so a fix from the
+    # audit's answers (findings "audit") never shares the audit's queue, where a third run would cancel it.
     concurrency:
-      group: datalyze-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr || github.ref }}-${{ github.event_name == 'push' && 'sheet' || github.event_name == 'issue_comment' && !startsWith(github.event.comment.body, '@datalyze apply') && format('comment-{0}', github.event.comment.id) || inputs.pr && 'pr' || inputs.findings || inputs.job || 'pr' }}
+      group: datalyze-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr || github.ref }}-${{ github.event_name == 'push' && 'sheet' || github.event_name == 'issue_comment' && !startsWith(github.event.comment.body, '@datalyze apply') && format('comment-{0}', github.event.comment.id) || inputs.pr && 'pr' || inputs.findings && format('{0}-{1}', inputs.job, inputs.findings) || inputs.job || 'pr' }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4

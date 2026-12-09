@@ -193,7 +193,8 @@ runs:
         trigger_phrase: "@datalyze"
         plugin_marketplaces: https://github.com/joindatalyze/claude-plugins.git
         plugins: datalyze@datalyze
-        claude_args: --allowedTools "Read,Grep,Glob,Edit,Write,Task,Bash,mcp__plugin_datalyze_datalyze"
+        # The team's model for builds (prepare): a request edits the branch as a build does.
+        claude_args: ${{ steps.prepare.outputs.model_args }} --allowedTools "Read,Grep,Glob,Edit,Write,Task,Bash,mcp__plugin_datalyze_datalyze"
 
     - name: Commit, report and status
       id: finish
@@ -276,7 +277,7 @@ runs:
         DATALYZE_KEY: ${{ inputs.datalyze_key }}
       run: node "$GITHUB_ACTION_PATH/bin/datalyze.js" action verify-landing
 
-    # On the merge that brings this workflow in, with no plan yet, it starts the first audit instead.
+    # Each push to the default branch: the Sheet. The first audit is started from Datalyze, never here.
     - name: Sheet
       if: steps.prepare.outputs.job == 'sheet'
       shell: bash
