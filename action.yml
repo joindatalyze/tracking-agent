@@ -136,10 +136,10 @@ runs:
         allowed_bots: ${{ steps.prepare.outputs.bot }},github-actions[bot]
         claude_args: --permission-mode acceptEdits ${{ steps.prepare.outputs.model_args }} --allowedTools "Read,Grep,Glob,Edit,Write,Task,Bash,mcp__plugin_datalyze_datalyze"
 
-    # Unfinished work (Claude stopped, a check fails, items left): one more pass, told exactly what's left.
+    # Unfinished work (Claude stopped, a check fails, items left, an alert check's fix the verifier didn't record): one more pass, told exactly what's left.
     - name: Check the work
       id: check
-      if: ${{ !cancelled() && steps.prepare.outputs.run == 'true' && steps.prepare.outputs.mode == 'agent' }}
+      if: ${{ !cancelled() && steps.prepare.outputs.run == 'true' && (steps.prepare.outputs.mode == 'agent' || steps.prepare.outputs.mode == 'check') }}
       shell: bash
       env:
         CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
