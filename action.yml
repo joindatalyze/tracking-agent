@@ -209,10 +209,13 @@ runs:
 
     # The run's record (RUN-LOG.md): every step it went through, ok or not, from the step log and both
     # passes' transcripts. On the run's summary, under the pull request's report, and in the two artifacts.
+    # A run prepare stopped (a refused build, nothing to do) gets a small record of what prepare knew, so its
+    # row in Datalyze has the facts; prepare ending with no stop (the Sheet, a recheck) writes none.
     - name: The run's record
-      if: always() && steps.prepare.outputs.run == 'true'
+      if: always() && (steps.prepare.outputs.run == 'true' || steps.prepare.outputs.run == 'false')
       shell: bash
       env:
+        DATALYZE_PREPARE_OUTCOME: ${{ steps.prepare.outcome }}
         DATALYZE_KEY: ${{ inputs.datalyze_key }}
         ANTHROPIC_API_KEY: ${{ inputs.anthropic_api_key }}
         GITHUB_TOKEN: ${{ inputs.github_token }}
@@ -227,7 +230,7 @@ runs:
 
     # run.json alone: the site reads it to show how the run went, so it's small and kept the longest GitHub allows.
     - name: Keep the run's record
-      if: always() && steps.prepare.outputs.run == 'true'
+      if: always() && (steps.prepare.outputs.run == 'true' || steps.prepare.outputs.run == 'false')
       uses: actions/upload-artifact@v4
       with:
         name: datalyze-run-record
