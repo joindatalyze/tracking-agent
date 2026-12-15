@@ -7,7 +7,7 @@ branding:
 
 inputs:
   job:
-    description: "auto (picked from the event: review on a pull request, implement on `@datalyze apply` or a dispatch, audit on a dispatch, the Sheet on a push to the default branch), rules (the datalyze/rules check, no model) or fork (a fork's pull request on pull_request_target: both checks \"not checked\", nothing from the fork is run)"
+    description: "auto (picked from the event: review on a pull request, implement on `@datalyze apply` or a dispatch, audit on a dispatch, the Sheet on a push to the default branch), rules (the datalyze/rules check, no model), fork (a fork's pull request on pull_request_target: both checks \"not checked\", nothing from the fork is run) or queue (a merge queue's commit: the pull request's own two checks)"
     required: false
     default: auto
   anthropic_api_key:
@@ -44,10 +44,16 @@ runs:
       shell: bash
       run: node "$GITHUB_ACTION_PATH/bin/datalyze.js" action fork
 
+    # A merge queue's commit, on merge_group: the pull request's own two statuses again, from the App. Nothing checked out.
+    - name: Datalyze (a merge queue's commit)
+      if: inputs.job == 'queue'
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/bin/datalyze.js" action queue
+
     # The last knowledge a run downloaded: when Datalyze can't be reached, a copy under 7 days old carries
     # the run on, and without one the pull request goes red, never green. Every download saves a new copy.
     - name: Datalyze knowledge copy
-      if: inputs.job != 'rules' && inputs.job != 'fork'
+      if: inputs.job != 'rules' && inputs.job != 'fork' && inputs.job != 'queue'
       uses: actions/cache/restore@v4
       with:
         path: ${{ runner.temp }}/datalyze-knowledge
@@ -56,7 +62,7 @@ runs:
 
     - name: Licence, token and job
       id: prepare
-      if: inputs.job != 'rules' && inputs.job != 'fork'
+      if: inputs.job != 'rules' && inputs.job != 'fork' && inputs.job != 'queue'
       shell: bash
       env:
         INPUT_JOB: ${{ inputs.job }}

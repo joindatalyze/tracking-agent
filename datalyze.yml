@@ -1,24 +1,25 @@
-# Datalyze Tracking Agent. Written by Datalyze's setup; yours to edit.
+# Datalyze Tracking Agent. Written by Datalyze's setup.
+#
+# This file only says when Datalyze runs and what it may use. What it runs comes from Datalyze's own
+# workflow (joindatalyze/tracking-agent, .github/workflows/datalyze.yml at v2), so Datalyze's updates reach
+# this repo without a change here.
 #
 # Two statuses: datalyze/rules (scripts only, every push, no model) and datalyze/tracking (the agent).
-# Make both required checks on your default branch.
+# Make both required checks on your default branch. A merge queue's commit gets the pull request's own.
 #
 # On a pull request the agent proposes what tracking the change needs. Approve in Datalyze or comment
 # `@datalyze apply`, and it builds and verifies the change on the branch. `@datalyze <anything>` on an
-# issue or pull request asks it something else. Runs started from Datalyze: an audit, and fixes for the
-# audit findings you pick (one pull request per product area), and a check of newly saved keys (no
-# model runs: one read-only request to Anthropic and one to the analytics tool). The first audit is started
-# from Datalyze once the setup pull request is merged. Each merge to the default branch updates the Google
-# Sheet (so can Update the Sheet on the Verification screen).
+# issue or pull request asks it something else. Runs started from Datalyze: an audit, fixes for the audit
+# findings you pick, and checks of newly saved keys. Each merge to the default branch updates the Google Sheet.
 #
 # Secrets: ANTHROPIC_API_KEY (Claude runs on this runner with your key), DATALYZE_KEY (your workspace's
-# key: the only thing sent to Datalyze), and the read-only analytics keys setup saved. No App secret:
-# each run proves which repo it is with GitHub's OIDC token and gets the Datalyze App's token for this
-# repo, so your CI runs on the agent's commits.
+# key: the only thing sent to Datalyze), and the read-only analytics keys setup saved. Every name Datalyze
+# may read is listed, so connecting another tool needs no change here: a secret you don't have is empty.
+# No App secret: each run proves which repo it is with GitHub's OIDC token and gets the Datalyze App's
+# token for this repo, so your CI runs on the agent's commits.
 #
-# A pull request from a fork is never built (Datalyze can't push to a fork). Its own run can't post a
-# status, so the fork job does, on pull_request_target: it runs this file as your default branch has it
-# and never checks out or runs the fork's code.
+# A pull request from a fork is never built (Datalyze can't push to a fork). The fork job posts its
+# statuses on pull_request_target, never checking out or running the fork's code.
 
 name: Datalyze
 # A started run (and an `@datalyze apply`) names its job and target, so Datalyze's dashboard can say which run is which.
@@ -33,16 +34,18 @@ on:
     types: [created]
   push:
     branches: [main]
+  merge_group:
   workflow_dispatch:
     inputs:
       job:
-        type: choice
-        options: [audit, implement, review, check, verify_landing, sheet]
+        description: What to run (Datalyze starts these)
+        type: string
+        required: false
       pr:
-        description: Pull request number (review, implement)
+        description: Pull request number
         required: false
       findings:
-        description: Audit finding ids, comma-separated (implement)
+        description: Finding ids, comma-separated, or what the job works from
         required: false
 
 permissions:
@@ -50,58 +53,24 @@ permissions:
   pull-requests: write
   issues: write
   statuses: write
+  checks: write
   id-token: write
   actions: write
 
 jobs:
-  rules:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: joindatalyze/tracking-agent@v2
-        with:
-          job: rules
-          datalyze_key: ${{ secrets.DATALYZE_KEY }}
-
-  # No checkout and no secrets but the default token: nothing from the fork runs.
-  fork:
-    if: github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: ubuntu-latest
-    steps:
-      - uses: joindatalyze/tracking-agent@v2
-        with:
-          job: fork
-
-  agent:
-    # Comments only from people who can write to the repo.
-    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'issue_comment' && startsWith(github.event.comment.body, '@datalyze') && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
-    runs-on: ubuntu-latest
-    # GitHub's own limit, 6 hours. An audit stops itself half an hour before it, keeps its work and starts
-    # a new run that carries it on (at most two such runs), so a large repo's audit is never cut off unfinished.
-    timeout-minutes: 360
-    # One run at a time per pull request (review, implement and `@datalyze apply`, which all push to the
-    # branch); a newer push waits rather than cancelling one mid-commit. Any other comment queues on its
-    # own, so it can never cancel the review waiting for the newest code. Fix runs per area, audits and
-    # Sheet syncs each queue on their own: a dispatch's findings are named with its job, so a fix from the
-    # audit's answers (findings "audit") never shares the audit's queue, where a third run would cancel it.
-    concurrency:
-      group: datalyze-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr || github.ref }}-${{ github.event_name == 'push' && 'sheet' || github.event_name == 'issue_comment' && !startsWith(github.event.comment.body, '@datalyze apply') && format('comment-{0}', github.event.comment.id) || inputs.pr && 'pr' || inputs.findings && format('{0}-{1}', inputs.job, inputs.findings) || inputs.job || 'pr' }}
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: joindatalyze/tracking-agent@v2
-        with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          datalyze_key: ${{ secrets.DATALYZE_KEY }}
-        env:
-          # The analytics keys, only the ones setup saved.
-          MIXPANEL_SA_USERNAME: ${{ secrets.MIXPANEL_SA_USERNAME }}
-          MIXPANEL_SA_SECRET: ${{ secrets.MIXPANEL_SA_SECRET }}
-          # The Google Sheet through Apps Script, if you connected it that way (otherwise Datalyze relays it).
-          DATALYZE_SHEET_URL: ${{ secrets.DATALYZE_SHEET_URL }}
-          DATALYZE_SHEET_TOKEN: ${{ secrets.DATALYZE_SHEET_TOKEN }}
+  datalyze:
+    # Events nothing runs on end here, so their runs read as skipped: a comment that isn't to @datalyze from
+    # someone with write access, a fork's own pull_request run, and pull_request_target on this repo's branches.
+    if: (github.event_name != 'issue_comment' || (startsWith(github.event.comment.body, '@datalyze') && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name != github.repository)
+    uses: joindatalyze/tracking-agent/.github/workflows/datalyze.yml@v2
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      DATALYZE_KEY: ${{ secrets.DATALYZE_KEY }}
+      MIXPANEL_SA_USERNAME: ${{ secrets.MIXPANEL_SA_USERNAME }}
+      MIXPANEL_SA_SECRET: ${{ secrets.MIXPANEL_SA_SECRET }}
+      POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
+      AMPLITUDE_API_KEY: ${{ secrets.AMPLITUDE_API_KEY }}
+      AMPLITUDE_SECRET_KEY: ${{ secrets.AMPLITUDE_SECRET_KEY }}
+      DATALYZE_SHEET_URL: ${{ secrets.DATALYZE_SHEET_URL }}
+      DATALYZE_SHEET_TOKEN: ${{ secrets.DATALYZE_SHEET_TOKEN }}
+      DATALYZE_EXTRA_KEYS: ${{ secrets.DATALYZE_EXTRA_KEYS }}

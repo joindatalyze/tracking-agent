@@ -2,7 +2,7 @@
 
 This GitHub Action runs the [Datalyze Tracking Agent](https://www.joindatalyze.com/tracking-agent) in your repository. It runs Claude Code with the `datalyze` plugin on your runner, with your own Anthropic key, through [`anthropics/claude-code-action`](https://github.com/anthropics/claude-code-action). It needs a Datalyze subscription.
 
-Datalyze's setup writes the workflow for you. It is [`datalyze.yml`](datalyze.yml) in this repository, saved as `.github/workflows/datalyze.yml`.
+Datalyze's setup writes the workflow for you: [`datalyze.yml`](datalyze.yml), saved in your repository as `.github/workflows/datalyze.yml`. It has one job, which calls Datalyze's own workflow in this repository ([`.github/workflows/datalyze.yml`](.github/workflows/datalyze.yml)) at `v2`. Your file says when Datalyze runs, what the run's token may do and which secrets it passes. Datalyze's workflow says which jobs run, on which queue and for how long, so its updates reach your repository without a change to your file. Each release pins the action inside it to that release's own tag. If your organisation allows only listed actions, allow `joindatalyze/tracking-agent/.github/workflows/datalyze.yml@*` as well as the action (or `joindatalyze/*`).
 
 ## What it does
 
@@ -12,6 +12,7 @@ Datalyze's setup writes the workflow for you. It is [`datalyze.yml`](datalyze.ym
 | You approve in Datalyze, or comment `@datalyze apply` | `implement`: the approved changes, checked by the rules and an independent verifier, committed to the branch | "Implemented and verified", "Implemented, N held back", or "Needs a person" |
 | Run from Datalyze | `audit` of the default branch, or the fixes and answers you pick on the audit screen (one pull request per audit) | |
 | A push to the default branch | The Google Sheet is rebuilt from the tracking plan | |
+| A merge queue's commit | `queue`: the pull request's own `datalyze/rules` and `datalyze/tracking`, posted again on the queue's commit | The pull request's |
 | `@datalyze <anything>` on an issue or pull request | Claude answers, with the plugin | |
 
 The `rules` job posts `datalyze/rules` on every push to a pull request: the plan's hard rules and plan-vs-code drift, scripts only, no model.
@@ -33,9 +34,9 @@ Your code, data and keys stay on your runner. Datalyze receives only your worksp
 
 | Input | |
 |---|---|
-| `job` | `auto` (from the event) or `rules` |
+| `job` | `auto` (from the event), `rules`, `fork` or `queue` |
 | `anthropic_api_key` | Your Anthropic API key |
 | `datalyze_key` | Your workspace's Datalyze key |
 | `github_token` | Defaults to the workflow's own token |
 
-The analytics keys (`MIXPANEL_SA_USERNAME` and `MIXPANEL_SA_SECRET`, or PostHog's or Amplitude's) go in the step's `env`, as the workflow shows.
+The analytics keys (`MIXPANEL_SA_USERNAME` and `MIXPANEL_SA_SECRET`, `POSTHOG_API_KEY`, or `AMPLITUDE_API_KEY` and `AMPLITUDE_SECRET_KEY`) go in the step's `env`, as Datalyze's workflow shows. Only the step that pulls an audit's data uses them; Claude's steps get them empty.

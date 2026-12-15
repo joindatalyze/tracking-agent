@@ -1,0 +1,110 @@
+# The Datalyze Tracking Agent's jobs, called by the short `.github/workflows/datalyze.yml` setup writes in
+# each customer repo (tracking-agent/action/datalyze.yml). Everything that decides what runs, when, on which
+# queue and for how long lives here, so changing it is a release of this repo and never a change to the
+# customer's file. The caller keeps only what GitHub requires of it: the triggers, the token's permissions,
+# the run's name and the secrets it passes.
+#
+# The `github` context is the caller's (its event, its repo), and a dispatch's inputs are read from
+# `github.event.inputs`: in a called workflow `inputs` means workflow_call's own. The release pins every
+# `joindatalyze/tracking-agent@v2` below to its own version (plugin/sync.ts), so a workflow and its action
+# always come from the same release.
+
+name: Datalyze
+
+on:
+  workflow_call:
+    # All optional: a repo passes the ones it has, and a secret it doesn't have arrives empty.
+    # Never remove one: GitHub refuses a call that passes a secret not declared here, so every caller
+    # ever written would stop starting. A test checks this against each shipped caller (test/fixtures).
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+      DATALYZE_KEY:
+        required: false
+      MIXPANEL_SA_USERNAME:
+        required: false
+      MIXPANEL_SA_SECRET:
+        required: false
+      POSTHOG_API_KEY:
+        required: false
+      AMPLITUDE_API_KEY:
+        required: false
+      AMPLITUDE_SECRET_KEY:
+        required: false
+      DATALYZE_SHEET_URL:
+        required: false
+      DATALYZE_SHEET_TOKEN:
+        required: false
+      # Kept free for an analytics tool added later: its keys as one JSON object, so the caller never
+      # needs a new line. Nothing reads it yet, and no step is given it.
+      DATALYZE_EXTRA_KEYS:
+        required: false
+
+jobs:
+  rules:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: joindatalyze/tracking-agent@v2.0.0-dev.86
+        with:
+          job: rules
+          datalyze_key: ${{ secrets.DATALYZE_KEY }}
+
+  # No checkout and no secrets but the default token: nothing from the fork runs.
+  fork:
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: joindatalyze/tracking-agent@v2.0.0-dev.86
+        with:
+          job: fork
+
+  # A merge queue's commit gets the pull request's two checks, so a queue never waits on them. No checkout.
+  queue:
+    if: github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: joindatalyze/tracking-agent@v2.0.0-dev.86
+        with:
+          job: queue
+
+  agent:
+    # Comments only from people who can write to the repo.
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'issue_comment' && startsWith(github.event.comment.body, '@datalyze') && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
+    runs-on: ubuntu-latest
+    # GitHub's own limit, 6 hours. An audit stops itself half an hour before it, keeps its work and starts
+    # a new run that carries it on (at most two such runs), so a large repo's audit is never cut off unfinished.
+    timeout-minutes: 360
+    # One run at a time per pull request (review, implement and `@datalyze apply`, which all push to the
+    # branch); a newer push waits rather than cancelling one mid-commit. Any other comment queues on its
+    # own, so it can never cancel the review waiting for the newest code. Fix runs per area, audits and
+    # Sheet syncs each queue on their own: a dispatch's findings are named with its job, so a fix from the
+    # audit's answers (findings "audit") never shares the audit's queue, where a third run would cancel it.
+    # The groups are the ones the older, longer workflow used, so runs from both share their queues.
+    concurrency:
+      group: datalyze-${{ github.event.pull_request.number || github.event.issue.number || github.event.inputs.pr || github.ref }}-${{ github.event_name == 'push' && 'sheet' || github.event_name == 'issue_comment' && !startsWith(github.event.comment.body, '@datalyze apply') && format('comment-{0}', github.event.comment.id) || github.event.inputs.pr && 'pr' || github.event.inputs.findings && format('{0}-{1}', github.event.inputs.job, github.event.inputs.findings) || github.event.inputs.job || 'pr' }}
+      cancel-in-progress: false
+    env:
+      # The limit above, for the audit's deadline (src/action/deadline.ts).
+      DATALYZE_JOB_MINUTES: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: joindatalyze/tracking-agent@v2.0.0-dev.86
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          datalyze_key: ${{ secrets.DATALYZE_KEY }}
+        env:
+          # The read-only analytics keys: only the analytics data step uses them, and Claude's steps get none.
+          MIXPANEL_SA_USERNAME: ${{ secrets.MIXPANEL_SA_USERNAME }}
+          MIXPANEL_SA_SECRET: ${{ secrets.MIXPANEL_SA_SECRET }}
+          POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
+          AMPLITUDE_API_KEY: ${{ secrets.AMPLITUDE_API_KEY }}
+          AMPLITUDE_SECRET_KEY: ${{ secrets.AMPLITUDE_SECRET_KEY }}
+          # The Google Sheet through Apps Script, if you connected it that way (otherwise Datalyze relays it).
+          DATALYZE_SHEET_URL: ${{ secrets.DATALYZE_SHEET_URL }}
+          DATALYZE_SHEET_TOKEN: ${{ secrets.DATALYZE_SHEET_TOKEN }}
