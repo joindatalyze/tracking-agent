@@ -129,7 +129,8 @@ runs:
         AMPLITUDE_SECRET_KEY: ''
       with:
         anthropic_api_key: ${{ inputs.anthropic_api_key }}
-        github_token: ${{ steps.prepare.outputs.token }}
+        # An App token lasts an hour: after an audit's pull, a fresh one (RUN-170).
+        github_token: ${{ steps.pull.outputs.token || steps.prepare.outputs.token }}
         prompt: ${{ steps.prepare.outputs.prompt }}
         plugin_marketplaces: https://github.com/joindatalyze/claude-plugins.git
         plugins: datalyze@datalyze
@@ -164,7 +165,8 @@ runs:
         AMPLITUDE_SECRET_KEY: ''
       with:
         anthropic_api_key: ${{ inputs.anthropic_api_key }}
-        github_token: ${{ steps.prepare.outputs.token }}
+        # A fresh App token from check: the first pass may have taken more than its hour (RUN-170).
+        github_token: ${{ steps.check.outputs.token || steps.pull.outputs.token || steps.prepare.outputs.token }}
         prompt: ${{ steps.check.outputs.prompt }}
         plugin_marketplaces: https://github.com/joindatalyze/claude-plugins.git
         plugins: datalyze@datalyze
@@ -207,6 +209,18 @@ runs:
         CLAUDE_EXECUTION_FILE: ${{ steps.check.outputs.retry == 'true' && steps.claude2.outputs.execution_file || steps.claude.outputs.execution_file }}
       run: node "$GITHUB_ACTION_PATH/bin/datalyze.js" action finish
 
+    # An audit its deadline stopped before it was finished (RUN-169): finish kept its work and the data here and
+    # started a new run, which waits for this one to end and downloads it. Nothing there, nothing uploaded.
+    - name: Keep the audit for the run that carries it on
+      if: always() && steps.prepare.outputs.run == 'true' && steps.prepare.outputs.job == 'audit'
+      uses: actions/upload-artifact@v4
+      with:
+        name: datalyze-continue
+        path: ${{ runner.temp }}/datalyze-continue
+        if-no-files-found: ignore
+        include-hidden-files: true
+        retention-days: 7
+
     # The run's record (RUN-LOG.md): every step it went through, ok or not, from the step log and both
     # passes' transcripts. On the run's summary, under the pull request's report, and in the two artifacts.
     # A run prepare stopped (a refused build, nothing to do) gets a small record of what prepare knew, so its
@@ -221,6 +235,8 @@ runs:
         GITHUB_TOKEN: ${{ inputs.github_token }}
         # Only so the record can scrub it from the transcripts: Claude worked with this token.
         DATALYZE_APP_TOKEN: ${{ steps.prepare.outputs.token }}
+        DATALYZE_APP_TOKEN_2: ${{ steps.pull.outputs.token }}
+        DATALYZE_APP_TOKEN_3: ${{ steps.check.outputs.token }}
         DATALYZE_ACTION_REF: ${{ github.action_ref }}
         CLAUDE_OUTCOME_1: ${{ steps.prepare.outputs.mode == 'tag' && steps.claude_tag.outcome || steps.claude.outcome }}
         CLAUDE_OUTCOME_2: ${{ steps.claude2.outcome }}
