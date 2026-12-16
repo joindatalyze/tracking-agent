@@ -204,6 +204,21 @@ runs:
         # The team's model for builds (prepare): a request edits the branch as a build does.
         claude_args: ${{ steps.prepare.outputs.model_args }} --allowedTools "Read,Grep,Glob,Edit,Write,Task,Bash,mcp__plugin_datalyze_datalyze"
 
+    # A build only: the repo's own type-check, lint and build (src/action/build-check.ts), so a tracking call
+    # that breaks the app is held. The App tokens Claude worked with are revoked first (finish gets its own);
+    # the commands run in copies of the tree with no .git and an environment of PATH, HOME and the like only,
+    # never this job's keys. Install scripts run here and nowhere else. Never fails the job: finish reads it.
+    - name: Build check
+      id: build_check
+      if: ${{ !cancelled() && steps.prepare.outputs.run == 'true' && steps.prepare.outputs.job == 'implement' && steps.prepare.outputs.mode == 'agent' }}
+      continue-on-error: true
+      shell: bash
+      env:
+        DATALYZE_APP_TOKEN: ${{ steps.prepare.outputs.token }}
+        DATALYZE_APP_TOKEN_2: ${{ steps.pull.outputs.token }}
+        DATALYZE_APP_TOKEN_3: ${{ steps.check.outputs.token }}
+      run: node "$GITHUB_ACTION_PATH/bin/datalyze.js" action build-check
+
     - name: Commit, report and status
       id: finish
       if: always() && steps.prepare.outputs.run == 'true'
