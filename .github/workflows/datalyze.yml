@@ -48,7 +48,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: joindatalyze/tracking-agent@v2.0.0-dev.94
+      - uses: joindatalyze/tracking-agent@v2.0.0-dev.95
         with:
           job: rules
           datalyze_key: ${{ secrets.DATALYZE_KEY }}
@@ -58,7 +58,7 @@ jobs:
     if: github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
-      - uses: joindatalyze/tracking-agent@v2.0.0-dev.94
+      - uses: joindatalyze/tracking-agent@v2.0.0-dev.95
         with:
           job: fork
 
@@ -67,7 +67,7 @@ jobs:
     if: github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     steps:
-      - uses: joindatalyze/tracking-agent@v2.0.0-dev.94
+      - uses: joindatalyze/tracking-agent@v2.0.0-dev.95
         with:
           job: queue
 
@@ -75,9 +75,11 @@ jobs:
     # Comments only from people who can write to the repo.
     if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'issue_comment' && startsWith(github.event.comment.body, '@datalyze') && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
     runs-on: ubuntu-latest
-    # GitHub's own limit, 6 hours. An audit stops itself half an hour before it, keeps its work and starts
-    # a new run that carries it on (at most two such runs), so a large repo's audit is never cut off unfinished.
-    timeout-minutes: 360
+    # Under GitHub's own 6 hours: a job GitHub's limit ends gets no clean-up at all (no finish, no uploads, no
+    # log), one this limit ends is cancelled and finish still keeps the work. An audit stops itself 75 minutes
+    # before this, keeps its work and starts a new run that carries it on (at most two such runs), so a large
+    # repo's audit is never cut off unfinished (src/action/deadline.ts, keeper.ts).
+    timeout-minutes: 345
     # One run at a time per pull request (review, implement and `@datalyze apply`, which all push to the
     # branch); a newer push waits rather than cancelling one mid-commit. Any other comment queues on its
     # own, so it can never cancel the review waiting for the newest code. Fix runs per area, audits and
@@ -89,12 +91,14 @@ jobs:
       cancel-in-progress: false
     env:
       # The limit above, for the audit's deadline (src/action/deadline.ts).
-      DATALYZE_JOB_MINUTES: 360
+      DATALYZE_JOB_MINUTES: 345
+      # A test of an audit's deadline (RUN-225): set the repo variable to stop audits that many minutes in. Unset, nothing changes.
+      DATALYZE_DEADLINE_MINUTES: ${{ vars.DATALYZE_DEADLINE_MINUTES }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: joindatalyze/tracking-agent@v2.0.0-dev.94
+      - uses: joindatalyze/tracking-agent@v2.0.0-dev.95
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           datalyze_key: ${{ secrets.DATALYZE_KEY }}
