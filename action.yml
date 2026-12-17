@@ -231,18 +231,6 @@ runs:
         CLAUDE_EXECUTION_FILE: ${{ steps.check.outputs.retry == 'true' && steps.claude2.outputs.execution_file || steps.claude.outputs.execution_file }}
       run: node "$GITHUB_ACTION_PATH/bin/datalyze.js" action finish
 
-    # An audit its deadline stopped before it was finished (RUN-169): finish kept its work and the data here and
-    # started a new run, which waits for this one to end and downloads it. Nothing there, nothing uploaded.
-    - name: Keep the audit for the run that carries it on
-      if: always() && steps.prepare.outputs.run == 'true' && steps.prepare.outputs.job == 'audit'
-      uses: actions/upload-artifact@v4
-      with:
-        name: datalyze-continue
-        path: ${{ runner.temp }}/datalyze-continue
-        if-no-files-found: ignore
-        include-hidden-files: true
-        retention-days: 7
-
     # The run's record (RUN-LOG.md): every step it went through, ok or not, from the step log and both
     # passes' transcripts. On the run's summary, under the pull request's report, and in the two artifacts.
     # A run prepare stopped (a refused build, nothing to do) gets a small record of what prepare knew, so its
@@ -288,6 +276,22 @@ runs:
         overwrite: true
         include-hidden-files: true
         retention-days: 30
+
+    # After the record and the log, so a large upload never holds them back. An audit its deadline stopped
+    # before it was finished (RUN-169): finish kept its work and the data here and
+    # started a new run, which waits for this one to end and downloads it. Nothing there, nothing uploaded.
+    - name: Keep the audit for the run that carries it on
+      if: always() && steps.prepare.outputs.run == 'true' && steps.prepare.outputs.job == 'audit'
+      uses: actions/upload-artifact@v4
+      with:
+        name: datalyze-continue
+        path: ${{ runner.temp }}/datalyze-continue
+        if-no-files-found: ignore
+        include-hidden-files: true
+        retention-days: 7
+      # Its data can be large: an upload that fails (storage quota, network) never fails the run, and the run
+      # carrying it on then reads the keeper's last checkpoint on Datalyze instead (review of 17 Dec, finding 6).
+      continue-on-error: true
 
     # An audit's snapshot (and Amplitude's counts) for the next runs, kept even when the audit failed part-way.
     - name: Save the Datalyze run cache
