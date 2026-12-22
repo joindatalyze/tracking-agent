@@ -48,7 +48,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: joindatalyze/tracking-agent@v2.0.0-dev.108
+      - uses: joindatalyze/tracking-agent@v2.0.0-dev.109
         with:
           job: rules
           datalyze_key: ${{ secrets.DATALYZE_KEY }}
@@ -58,7 +58,7 @@ jobs:
     if: github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
-      - uses: joindatalyze/tracking-agent@v2.0.0-dev.108
+      - uses: joindatalyze/tracking-agent@v2.0.0-dev.109
         with:
           job: fork
 
@@ -67,7 +67,7 @@ jobs:
     if: github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     steps:
-      - uses: joindatalyze/tracking-agent@v2.0.0-dev.108
+      - uses: joindatalyze/tracking-agent@v2.0.0-dev.109
         with:
           job: queue
 
@@ -98,7 +98,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: joindatalyze/tracking-agent@v2.0.0-dev.108
+      - uses: joindatalyze/tracking-agent@v2.0.0-dev.109
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           datalyze_key: ${{ secrets.DATALYZE_KEY }}
